@@ -37,14 +37,16 @@ USERPROFILE = os.environ["USERPROFILE"]
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 # ------------------------------------------------------------------ prompts for user input
-prompt1 = "\nгод отчетного периода: "
-prompt2 = "\nмесяц отчетного периода: "
+prompt0 = "\nгод отчетного периода: "
+prompt1 = "\nмесяц отчетного периода: "
+prompt2 = "\nкол-во прошлых периодов для учета в коэффициенте расторжений: "
 prompt3 = "\nДля продолжения необходимо загрузить договоры с затертыми цепочками и новые договоры. Выполнена ли загузка? "
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 # ------------------------------------------------------------------ user inputs
-inp1 = input(prompt1)
-inp2 = input(prompt2)
+inp1 = input(prompt0)
+inp2 = input(prompt1)
+inp3 = input(prompt2)
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 # ------------------------------------------------------------------ file paths
@@ -78,17 +80,18 @@ mssql_python_uri_1 = "Server=vls-sql-zup-dev,1433;Database=HR_CAB;Trusted_connec
 bonus_period = datetime.date(int(inp1), int(inp2), 1)
 # print(bonus_period.month)
 # print(bonus_period)
-list_of_12_periods = []
-for i in range (1,13):
+list_of_periods = []
+for i in range (1, int(inp3) + 1):
     past_period = bonus_period - relativedelta(months=i)
     # print(past_period)
     # print(calendar.month_name[past_period.month])
-    list_of_12_periods.append("\'" + str(past_period) + "\'")
-# print(list_of_12_periods)
-previous_12_periods = ", ".join(list_of_12_periods)
-# print(previous_12_periods)
+    list_of_periods.append("\'" + str(past_period) + "\'")
+# print(list_of_periods)
+previous_periods = ", ".join(list_of_periods)
+# print(previous_periods)
 cutoff_termination_date = datetime.date(int(inp1), int(inp2) + 1, 5)
 # print(cutoff_termination_date)
+# sys.exit()
 
 # ------------------------------------------------------------------ проверка базы договоров на наличие новых договоров
 query_p1 = "SELECT * FROM dbo.BONUSDogBase_python WHERE dogovor_period = "
@@ -96,6 +99,7 @@ past_period = bonus_period - relativedelta(months=1)
 query_p2 = "\'" + str(past_period) + "\'"
 query = query_p1 + query_p2
 # print(query)
+# sys.exit()
 df_from_sql = pl.read_database_uri(
     uri=polars_uri_1,
     query=query,
@@ -279,7 +283,7 @@ print(df_126.head())
 
 # ------------------------------------------------------------------ загрузка 12 предыдущих периодов из базы договоров
 query_p1 = "SELECT * FROM dbo.BONUSDogBase_python WHERE dogovor_period in ("
-query_p2 = previous_12_periods
+query_p2 = previous_periods
 query_p3 = ")"
 query = query_p1 + query_p2 + query_p3
 # print(query)
@@ -347,7 +351,7 @@ print(df_new_fio.head())
 # ------------------------------------------------------------------ загрузка demography
 # из базы
 """
-query = "SELECT * FROM [dbo].[Demography_report_hist] WHERE Repdt > " + list_of_12_periods[-1] + " AND Repdt < " + "\'" + str(bonus_period) + "\'"
+query = "SELECT * FROM [dbo].[Demography_report_hist] WHERE Repdt > " + list_of_periods[-1] + " AND Repdt < " + "\'" + str(bonus_period) + "\'"
 # print(query)
 df_demography = pl.read_database_uri(
     uri=polars_uri_1,
@@ -490,8 +494,15 @@ for i in ["продажи менеджеров", "личные продажи Д
     if i == "продажи менеджеров":
         df_koeff = pl.concat([df_koeff, df_result], how="diagonal")
     if i == "личные продажи ДРП":
-        # df_koeff = df_koeff.join(df_result, on="Social_number", how="full")
-        df_koeff = df_koeff.join(df_result, on="Social_number", how="left")
+        df_koeff = df_koeff.join(df_result, on="Social_number", how="full")
+        # df_koeff = df_koeff.join(df_result, on="Social_number", how="left")
+    if "Social_number_right" in df_koeff.columns:
+        df_koeff = df_koeff.with_columns(
+        pl.when(pl.col("Social_number").is_null() & pl.col("Social_number_right").is_not_null())
+        .then(pl.col("Social_number_right"))
+        .otherwise(pl.col("Social_number"))
+        .alias("Social_number")
+    )
     # sys.exit()
 
 
@@ -515,7 +526,7 @@ df_koeff = df_koeff.rename({
 _my_functions.print_line("hyphens")
 print(df_koeff)
 
-# df_koeff.write_excel(filename3)
+df_koeff.write_excel(filename3)
 # sys.exit()
 
 # ------------------------------------------------------------------ добавление снилс в коэфф расторжений
