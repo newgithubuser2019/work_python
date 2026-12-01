@@ -505,28 +505,41 @@ for i in ["продажи менеджеров", "личные продажи Д
     )
     # sys.exit()
 
-
 df_koeff = df_koeff.with_columns(
         pl.when(pl.col("коэфф_р") >= 0.95)
         .then(pl.lit(1.00))
         .otherwise(pl.col("коэфф_р"))
         .alias("коэфф_р")
     )
-df_koeff = df_koeff.with_columns(pl.col(["коэфф_р", "коэфф_р_лДРП"]).round(2))
 df_koeff = df_koeff.with_columns(
         pl.when(pl.col("коэфф_р_лДРП") >= 0.95)
         .then(pl.lit(1.00))
         .otherwise(pl.col("коэфф_р_лДРП"))
         .alias("коэфф_р_лДРП")
     )
+df_koeff = df_koeff.with_columns(pl.col(["коэфф_р", "коэфф_р_лДРП"]).round(2))
 df_koeff = df_koeff.rename({
+    # "всего договоров": "всего договоров_менеджер",
+    # "расторгнутых договоров": "расторгнутых договоров_менеджер",
     "всего договоров_right": "всего договоров_лДРП",
     "расторгнутых договоров_right": "расторгнутых договоров_лДРП"
     })
+df_koeff = df_koeff.with_columns(
+        pl.when(pl.col("всего договоров").is_null())
+        .then(pl.lit(1.00))
+        .otherwise(pl.col("коэфф_р"))
+        .alias("коэфф_р")
+    )
+df_koeff = df_koeff.with_columns(
+        pl.when(pl.col("всего договоров_лДРП").is_null())
+        .then(pl.lit(1.00))
+        .otherwise(pl.col("коэфф_р_лДРП"))
+        .alias("коэфф_р_лДРП")
+    )
 _my_functions.print_line("hyphens")
 print(df_koeff)
 
-df_koeff.write_excel(filename3)
+# df_koeff.write_excel(filename3)
 # sys.exit()
 
 # ------------------------------------------------------------------ добавление снилс в коэфф расторжений
@@ -537,9 +550,9 @@ df_koeff_itog = df_dogovory_long.join(df_koeff, on="Social_number", how="left")
 #
 df_koeff_itog = df_koeff_itog.filter(pl.col("ФИО").is_not_null())
 df_koeff_itog = df_koeff_itog.group_by(["Social_number", "ФИО_новое"]).agg(
-        pl.col("всего договоров").mean().alias("всего договоров"),
-        pl.col("расторгнутых договоров").mean().alias("расторгнутых договоров"),
-        pl.col("коэфф_р").mean().alias("коэфф_р"),
+        pl.col("всего договоров").mean().alias("всего договоров_менеджер"),
+        pl.col("расторгнутых договоров").mean().alias("расторгнутых договоров_менеджер"),
+        pl.col("коэфф_р").mean().alias("коэфф_р_менеджер"),
         pl.col("всего договоров_лДРП").mean().alias("всего договоров_лДРП"),
         pl.col("расторгнутых договоров_лДРП").mean().alias("расторгнутых договоров_лДРП"),
         pl.col("коэфф_р_лДРП").mean().alias("коэфф_р_лДРП")
@@ -549,7 +562,7 @@ df_koeff_itog = df_koeff_itog.sort(["Social_number"])
 # df2tables.render(df_dogovory_long)
 # _my_functions.view_itables_html(df=df_dogovory_long)
 
-df_koeff_itog.write_excel(filename3)
+# df_koeff_itog.write_excel(filename3)
 # sys.exit()
 
 # ------------------------------------------------------------------ загрузка функциональной структуры
@@ -566,7 +579,7 @@ print(df_struktura)
 
 # sys.exit()
 
-# ------------------------------------------------------------------ добавление функциональной структуры в коэфф расторжений
+# ------------------------------------------------------------------ ИТОГОВЫЙ коэфф (добавление функциональной структуры в коэфф расторжений)
 df_koeff_itog = df_koeff_itog.join(df_struktura, left_on="ФИО_новое", right_on="ФИО менеджера", how="left")
 df_koeff_itog.write_excel(filename3)
 
